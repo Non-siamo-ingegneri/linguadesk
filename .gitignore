@@ -1,3 +1,38 @@
+# Dependencies
+node_modules/
+.pnp/
+
+# Next.js
+.next/
+out/
+build/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs & Coverage
+*.log
+*.sql.enc
+*.sql.enc.tmp
+coverage/
+playwright-report/
+test-results/
+tsconfig.tsbuildinfo
+
+# OS & local workspace
+.DS_Store
+Thumbs.db
 .handoff/
 ~$*.docx
 ~$*.pptx
+
+# Excluded local university materials
+Slides/
+0.docx
+03.Progettazione.pdf
+DocumentazioneLinguaDesk 1.docx
+DocumentazioneLinguaDesk_corretto.docx
+DocumentazioneLinguaDesk_revisionato.docx
+DocumentazioneLinguaDesk_revisionato_copertina_31.docx

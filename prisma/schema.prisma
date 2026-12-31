@@ -1,0 +1,340 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum tipologia_cliente {
+  privato
+  azienda
+}
+
+enum categoria {
+  sincrono
+  asincrono
+}
+
+enum unita_tariffaria {
+  ora
+  sessione
+  parola
+  cartella
+}
+
+enum stato_slot {
+  libero
+  prenotato
+  bloccato
+}
+
+enum provider_video {
+  google_meet
+  zoom
+}
+
+enum stato_prenotazione {
+  in_attesa
+  confermata
+  completata
+  annullata
+}
+
+enum unita_misura {
+  parola
+  cartella
+}
+
+enum stato_workflow {
+  da_prendere_in_carico
+  in_traduzione
+  in_revisione
+  consegnato
+  annullato
+}
+
+enum tipo_ruolo {
+  sorgente
+  tradotto
+  bozza
+  allegato
+}
+
+enum caricato_da {
+  cliente
+  mediatrice
+}
+
+enum stato_firma {
+  in_attesa_cliente
+  firmato_cliente
+  controfirmato
+}
+
+enum stato_approvazione {
+  bozza
+  inviato
+  approvato
+  rifiutato
+  scaduto
+  annullato
+}
+
+enum stato_transazione {
+  iniziata
+  completata
+  fallita
+  rimborsata
+}
+
+enum stato_fattura {
+  emessa
+  stornata
+}
+
+enum stato_invio {
+  in_coda
+  inviata
+  fallita
+}
+
+model Utente {
+  id_utente          Int        @id @default(autoincrement())
+  email              String     @unique @db.VarChar(120)
+  password_hash      String     @db.Char(60)
+  nome               String     @db.VarChar(50)
+  cognome            String     @db.VarChar(50)
+  telefono           String?    @db.VarChar(25)
+  data_registrazione DateTime   @default(now()) @db.DateTime(0)
+  attivo             Boolean    @default(true)
+
+  mediatrice         Mediatrice?
+  cliente            Cliente?
+  notifiche          Notifica[]
+
+  @@map("UTENTE")
+}
+
+model Mediatrice {
+  id_utente         Int             @id
+  partita_iva       String          @unique @db.Char(11)
+  bio_professionale String?         @db.Text
+  lingue_lavoro     String          @db.VarChar(120)
+
+  utente            Utente          @relation(fields: [id_utente], references: [id_utente], onDelete: Restrict, onUpdate: Cascade)
+  servizi           Servizio[]
+  disponibilita     Disponibilita[]
+
+  @@map("MEDIATRICE")
+}
+
+model Cliente {
+  id_utente         Int               @id
+  tipologia_cliente tipologia_cliente
+  ragione_sociale   String?           @db.VarChar(100)
+  cf_partita_iva    String            @unique @db.VarChar(20)
+  indirizzo_fiscale String            @db.VarChar(120)
+  cap               String            @db.VarChar(10)
+  citta             String            @db.VarChar(60)
+  provincia         String?           @db.Char(2)
+  nazione           String            @db.VarChar(50)
+  codice_sdi_pec    String?           @db.VarChar(60)
+
+  utente            Utente            @relation(fields: [id_utente], references: [id_utente], onDelete: Restrict, onUpdate: Cascade)
+  incarichi         Incarico[]
+
+  @@index([nazione, citta])
+  @@map("CLIENTE")
+}
+
+model Servizio {
+  id_servizio      Int              @id @default(autoincrement())
+  nome_servizio    String           @db.VarChar(80)
+  descrizione      String?          @db.Text
+  categoria        categoria
+  unita_tariffaria unita_tariffaria
+  tariffa_base     Decimal          @db.Decimal(8, 2)
+  attivo           Boolean          @default(true)
+  id_mediatrice    Int
+
+  mediatrice       Mediatrice       @relation(fields: [id_mediatrice], references: [id_utente], onDelete: Restrict, onUpdate: Cascade)
+  incarichi        Incarico[]
+
+  @@index([attivo, categoria])
+  @@map("SERVIZIO")
+}
+
+model Disponibilita {
+  id_disponibilita Int                   @id @default(autoincrement())
+  data_inizio      DateTime              @db.DateTime(0)
+  data_fine        DateTime              @db.DateTime(0)
+  stato_slot       stato_slot            @default(libero)
+  id_mediatrice    Int
+
+  mediatrice       Mediatrice            @relation(fields: [id_mediatrice], references: [id_utente], onDelete: Restrict, onUpdate: Cascade)
+  prenotazioni     PrenotazioneSincrona[]
+
+  @@index([stato_slot, data_inizio])
+  @@map("DISPONIBILITA")
+}
+
+model Incarico {
+  id_incarico         Int                   @id @default(autoincrement())
+  titolo              String                @db.VarChar(120)
+  note_richiesta      String?               @db.Text
+  lingua_sorgente     String                @db.VarChar(10)
+  lingua_destinazione String?               @db.VarChar(10)
+  data_creazione      DateTime              @default(now()) @db.DateTime(0)
+  attivo              Boolean               @default(true)
+  id_cliente          Int
+  id_servizio         Int
+
+  cliente             Cliente               @relation(fields: [id_cliente], references: [id_utente], onDelete: Restrict, onUpdate: Cascade)
+  servizio            Servizio              @relation(fields: [id_servizio], references: [id_servizio], onDelete: Restrict, onUpdate: Cascade)
+  prenotazione        PrenotazioneSincrona?
+  traduzione          TraduzioneAsincrona?
+  documenti           Documento[]
+  accordo_nda         AccordoNda?
+  preventivi          Preventivo[]
+  notifiche           Notifica[]
+
+  @@index([id_cliente, data_creazione])
+  @@index([lingua_sorgente, lingua_destinazione])
+  @@map("INCARICO")
+}
+
+model PrenotazioneSincrona {
+  id_incarico        Int                @id
+  data_ora_inizio    DateTime           @db.DateTime(0)
+  durata_minuti      Int                @db.SmallInt
+  provider_video     provider_video
+  url_meeting        String?            @db.VarChar(255)
+  id_meeting_esterno String?            @db.VarChar(100)
+  stato_prenotazione stato_prenotazione @default(in_attesa)
+  id_disponibilita   Int
+
+  incarico           Incarico           @relation(fields: [id_incarico], references: [id_incarico], onDelete: Restrict, onUpdate: Cascade)
+  disponibilita      Disponibilita      @relation(fields: [id_disponibilita], references: [id_disponibilita], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([id_disponibilita, stato_prenotazione])
+  @@map("PRENOTAZIONE_SINCRONA")
+}
+
+model TraduzioneAsincrona {
+  id_incarico       Int            @id
+  unita_misura      unita_misura
+  quantita_metrica  Int
+  scadenza_consegna DateTime       @db.DateTime(0)
+  stato_workflow    stato_workflow @default(da_prendere_in_carico)
+
+  incarico          Incarico       @relation(fields: [id_incarico], references: [id_incarico], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([stato_workflow, scadenza_consegna])
+  @@map("TRADUZIONE_ASINCRONA")
+}
+
+model Documento {
+  id_documento        Int         @id @default(autoincrement())
+  nome_file           String      @db.VarChar(150)
+  tipo_ruolo          tipo_ruolo
+  caricato_da         caricato_da
+  percorso_storage    String      @db.VarChar(255)
+  algoritmo_cifratura String      @default("AES-256-GCM") @db.VarChar(20)
+  hash_sha256         String      @db.Char(64)
+  dimensione_byte     BigInt
+  data_upload         DateTime    @default(now()) @db.DateTime(0)
+  id_incarico         Int
+
+  incarico            Incarico    @relation(fields: [id_incarico], references: [id_incarico], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([id_incarico, tipo_ruolo])
+  @@map("DOCUMENTO")
+}
+
+model AccordoNda {
+  id_nda                           Int         @id @default(autoincrement())
+  hash_doc_firmato                 String?     @db.Char(64)
+  timestamp_firma_cliente          DateTime?   @db.DateTime(0)
+  ip_firmatario_cliente            String?     @db.VarChar(45)
+  timestamp_controfirma_mediatrice DateTime?   @db.DateTime(0)
+  percorso_pdf_nda                 String      @db.VarChar(255)
+  stato_firma                      stato_firma @default(in_attesa_cliente)
+  id_incarico                      Int         @unique
+
+  incarico                         Incarico    @relation(fields: [id_incarico], references: [id_incarico], onDelete: Restrict, onUpdate: Cascade)
+
+  @@map("ACCORDO_NDA")
+}
+
+model Preventivo {
+  id_preventivo      Int                    @id @default(autoincrement())
+  numero_preventivo  String                 @unique @db.VarChar(30)
+  importo_netto      Decimal                @db.Decimal(10, 2)
+  aliquota_iva       Decimal                @db.Decimal(4, 2)
+  importo_totale     Decimal                @db.Decimal(10, 2)
+  data_emissione     DateTime               @db.Date
+  data_validita      DateTime               @db.Date
+  stato_approvazione stato_approvazione     @default(bozza)
+  id_incarico        Int
+
+  incarico           Incarico               @relation(fields: [id_incarico], references: [id_incarico], onDelete: Restrict, onUpdate: Cascade)
+  transazioni        TransazionePagamento[]
+
+  @@index([id_incarico, stato_approvazione])
+  @@map("PREVENTIVO")
+}
+
+model TransazionePagamento {
+  id_transazione     Int               @id @default(autoincrement())
+  importo            Decimal           @db.Decimal(10, 2)
+  valuta             String            @default("EUR") @db.Char(3)
+  metodo_pagamento   String            @db.VarChar(30)
+  id_gateway_esterno String?           @unique @db.VarChar(100)
+  stato_transazione  stato_transazione @default(iniziata)
+  codice_ricevuta    String?           @db.VarChar(80)
+  data_transazione   DateTime          @default(now()) @db.DateTime(0)
+  id_preventivo      Int
+
+  preventivo         Preventivo        @relation(fields: [id_preventivo], references: [id_preventivo], onDelete: Restrict, onUpdate: Cascade)
+  fattura            Fattura?
+
+  @@index([id_preventivo, stato_transazione])
+  @@map("TRANSAZIONE_PAGAMENTO")
+}
+
+model Fattura {
+  id_fattura           Int                  @id @default(autoincrement())
+  numero_fattura       String               @unique @db.VarChar(30)
+  data_emissione       DateTime             @db.Date
+  imponibile           Decimal              @db.Decimal(10, 2)
+  importo_iva          Decimal              @db.Decimal(10, 2)
+  importo_totale       Decimal              @db.Decimal(10, 2)
+  stato_fattura        stato_fattura        @default(emessa)
+  percorso_pdf_fattura String               @db.VarChar(255)
+  id_transazione       Int                  @unique
+
+  transazione          TransazionePagamento @relation(fields: [id_transazione], references: [id_transazione], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([data_emissione, stato_fattura])
+  @@map("FATTURA")
+}
+
+model Notifica {
+  id_notifica        Int         @id @default(autoincrement())
+  tipo_evento        String      @db.VarChar(50)
+  destinatario_email String      @db.VarChar(120)
+  oggetto            String      @db.VarChar(150)
+  stato_invio        stato_invio @default(in_coda)
+  data_invio         DateTime    @default(now()) @db.DateTime(0)
+  id_utente          Int
+  id_incarico        Int?
+
+  utente             Utente      @relation(fields: [id_utente], references: [id_utente], onDelete: Restrict, onUpdate: Cascade)
+  incarico           Incarico?   @relation(fields: [id_incarico], references: [id_incarico], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([id_utente, data_invio])
+  @@map("NOTIFICA")
+}

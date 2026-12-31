@@ -1,0 +1,27 @@
+# Override locale automatico per sviluppo/test nativi su host (127.0.0.1).
+# Collega i servizi backend a dev_local_net (non-internal, separata da dmz_net) per consentire
+# l'accesso loopback locale senza compromettere l'isolamento di private_net in produzione.
+# In produzione avviare con: docker compose -f docker-compose.yml up -d
+services:
+  mysql:
+    ports:
+      - "127.0.0.1:3306:3306"
+    networks:
+      - private_net
+      - dev_local_net
+
+  minio:
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    networks:
+      - private_net
+      - dev_local_net
+
+  mailpit:
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    networks:
+      - private_net
+      - dev_local_net
